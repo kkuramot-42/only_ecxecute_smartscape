@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>画像比較ツール</title>
+    <style>
+        :root {
+            --primary-color: #007bff;
+            --secondary-color: #6c757d;
+            --background-color: #f8f9fa;
+            --surface-color: #ffffff;
+            --text-color: #212529;
+            --border-color: #dee2e6;
+            --error-color: #dc3545;
+            --success-color: #28a745;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            margin: 0;
+            padding: 2em;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 960px;
+            margin: auto;
+            background: var(--surface-color);
+            padding: 2em;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        }
+        h1 {
+            text-align: center;
+            color: var(--text-color);
+            margin-bottom: 1.5em;
+        }
+
+        #upload-form {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5em;
+        }
+        .form-section {
+            border: 1px solid var(--border-color);
+            padding: 1.5em;
+            border-radius: 8px;
+        }
+        .file-inputs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5em;
+            align-items: center;
+        }
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5em;
+        }
+        label {
+            font-weight: 600;
+        }
+        input[type="file"] {
+            border: 1px solid var(--border-color);
+            padding: 0.75em;
+            border-radius: 6px;
+            background-color: #f1f3f5;
+        }
+        #submit-btn {
+            padding: 1em 1.5em;
+            background: linear-gradient(145deg, #007bff, #0056b3);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1.1em;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 5px rgba(0, 123, 255, 0.3);
+        }
+        #submit-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 10px rgba(0, 123, 255, 0.4);
+        }
+        #submit-btn:disabled {
+            background: var(--secondary-color);
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+
+        #status-container {
+            margin-top: 2em;
+            border-top: 2px solid var(--border-color);
+            padding-top: 2em;
+        }
+        h2 {
+            color: var(--text-color);
+            border-bottom: 2px solid var(--primary-color);
+            padding-bottom: 0.5em;
+            margin-bottom: 1em;
+        }
+        #log-container {
+            background-color: #212529;
+            color: #f8f9fa;
+            padding: 1.5em;
+            border-radius: 8px;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: "SF Mono", "Menlo", "Monaco", monospace;
+            font-size: 0.9em;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        #log-container .log-error {
+            color: #f8d7da;
+            background-color: rgba(220, 53, 69, 0.2);
+            padding: 0.2em 0.5em;
+            border-radius: 4px;
+        }
+        .results {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5em;
+            margin-top: 1.5em;
+            margin-bottom: 2em;
+        }
+        .result-card {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+        .result-card img {
+            max-width: 100%;
+            display: block;
+        }
+        .result-card p {
+            font-weight: 600;
+            text-align: center;
+            padding: 1em;
+            margin: 0;
+            background-color: #f1f3f5;
+        }
+        .spinner {
+            display: inline-block;
+            width: 1em;
+            height: 1em;
+            vertical-align: text-bottom;
+            border: .2em solid currentColor;
+            border-right-color: transparent;
+            border-radius: 50%;
+            animation: spinner-border .75s linear infinite;
+            margin-left: 0.5em;
+        }
+        @keyframes spinner-border {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>画像比較</h1>
+
+        <form id="upload-form">
+            <div class="form-section">
+                <div class="file-inputs">
+                    <div class="input-group">
+                        <label for="image1">比較元ファイル (Image 1)</label>
+                        <input type="file" id="image1" name="image1" accept="image/*" required>
+                    </div>
+                    <div class="input-group">
+                        <label for="image2">比較先ファイル (Image 2)</label>
+                        <input type="file" id="image2" name="image2" accept="image/*" required>
+                    </div>
+                </div>
+            </div>
+
+            <button type="submit" id="submit-btn">比較を実行</button>
+        </form>
+
+        <div id="status-container" style="display: none;">
+            <h2>比較元画像</h2>
+            <div id="original-images" class="results"></div>
+
+            <h2>処理状況</h2>
+            <div id="log-container"></div>
+
+            <h2>比較結果</h2>
+            <div id="results" class="results"></div>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('upload-form');
+        const submitBtn = document.getElementById('submit-btn');
+        const statusContainer = document.getElementById('status-container');
+        const logContainer = document.getElementById('log-container');
+        const resultsContainer = document.getElementById('results');
+        
+        const originalImagesContainer = document.getElementById('original-images');
+        const image1Input = document.getElementById('image1');
+        const image2Input = document.getElementById('image2');
+
+        let eventSource;
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '処理中...<span class="spinner"></span>';
+            statusContainer.style.display = 'block';
+            logContainer.innerHTML = '';
+            resultsContainer.innerHTML = '';
+            originalImagesContainer.innerHTML = '';
+            log('クライアント: ファイルをアップロードしています...');
+            
+            displayOriginalImage(image1Input.files[0], '比較元ファイル (Image 1)');
+            displayOriginalImage(image2Input.files[0], '比較先ファイル (Image 2)');
+
+            const formData = new FormData(form);
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData,
+                });
+
+                if (!response.ok) {
+                    throw new Error(`アップロードに失敗しました: ${response.statusText}`);
+                }
+
+                const data = await response.json();
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+                
+                log('クライアント: アップロード完了。サーバーからのストリームを待機します...');
+                startStreaming(data.session_id);
+
+            } catch (error) {
+                handleError('アップロード処理中にエラーが発生しました:', error.message);
+            }
+        });
+
+        function startStreaming(sessionId) {
+            eventSource = new EventSource(`/stream/${sessionId}`);
+
+            eventSource.addEventListener('message', (event) => {
+                log(`サーバー: ${event.data}`);
+            });
+
+            eventSource.addEventListener('log', (event) => {
+                log(`(log) ${event.data}`);
+            });
+
+            eventSource.addEventListener('new_image', (event) => {
+                const imagePath = event.data;
+                log(`クライアント: 新しい結果画像を受信しました -> ${imagePath}`);
+                displayImage(imagePath);
+            });
+
+            eventSource.addEventListener('done', (event) => {
+                log(`サーバー: ${event.data}`);
+                log('クライアント: 接続をクローズします。');
+                eventSource.close();
+                resetUI(true);
+            });
+
+            eventSource.addEventListener('error', (event) => {
+                let errorData;
+                try {
+                    errorData = JSON.parse(event.data);
+                } catch (e) {
+                    errorData = { details: "不明なストリームエラーが発生しました。" };
+                }
+                handleError(`スクリプト実行エラー (${errorData.script || ''}):`, errorData.details);
+                eventSource.close();
+            });
+        }
+        
+        function displayOriginalImage(file, titleText) {
+            if (!file) return;
+
+            const card = document.createElement('div');
+            card.className = 'result-card';
+
+            const title = document.createElement('p');
+            title.textContent = titleText;
+
+            const img = document.createElement('img');
+            img.src = URL.createObjectURL(file);
+            img.onload = () => {
+                URL.revokeObjectURL(img.src);
+            }
+            
+            card.appendChild(title);
+            card.appendChild(img);
+            originalImagesContainer.appendChild(card);
+        }
+
+        function displayImage(path) {
+            const card = document.createElement('div');
+            card.className = 'result-card';
+
+            const title = document.createElement('p');
+            const filename = path.split('/').pop();
+            title.textContent = filename.replace(/result_|_/g, ' ').replace('.png', '').trim().toUpperCase();
+
+            const img = document.createElement('img');
+            img.src = `${path}?t=${new Date().getTime()}`;
+            
+            card.appendChild(title);
+            card.appendChild(img);
+            resultsContainer.appendChild(card);
+        }
+
+        function log(message) {
+            logContainer.innerHTML += message + '\n';
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+
+        function handleError(prefix, details) {
+            const errorHtml = `<div class="log-error"><strong>${prefix}</strong><br>${details}</div>`;
+            logContainer.innerHTML += errorHtml;
+            logContainer.scrollTop = logContainer.scrollHeight;
+            resetUI(false);
+        }
+
+        function resetUI(isSuccess) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = isSuccess ? '別の比較を実行' : '再実行';
+        }
+
+    </script>
+</body>
+</html>
