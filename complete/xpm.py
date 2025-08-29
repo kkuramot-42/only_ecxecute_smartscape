@@ -10,7 +10,6 @@ COLOR_THRESHOLD = 30
 GRID_DIMENSIONS = (4, 4)
 
 def align_images_sift(img1, img2):
-    """SIFT特徴量を用いて、画像2を画像1の視点に位置合わせする。"""
     print("--- ステップ1: SIFTによる高精度な位置合わせを実行中 ---")
     gray1 = cv2.cvtColor(img1, cv2.COLOR_BGR2GRAY)
     gray2 = cv2.cvtColor(img2, cv2.COLOR_BGR2GRAY)

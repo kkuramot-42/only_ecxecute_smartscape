@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>画像比較ツール</title>
+    <link rel="icon" href="{{ url_for('static', filename='compare_tag.ico') }}">
     <style>
         :root {
             --primary-color: #007bff;
@@ -135,6 +136,7 @@
         .result-card img {
             max-width: 100%;
             display: block;
+            cursor: pointer; 
         }
         .result-card p {
             font-weight: 600;
@@ -157,9 +159,78 @@
         @keyframes spinner-border {
             to { transform: rotate(360deg); }
         }
+
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1001;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.85);
+            overflow: hidden; 
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .modal-content {
+            max-width: 90%;
+            max-height: 85vh;
+            display: block;
+            margin: auto;
+            transform-origin: 0 0;
+            transition: transform 0.2s ease-out;
+            cursor: zoom-in;
+        }
+        .modal-close {
+            position: absolute;
+            top: 15px;
+            right: 35px;
+            color: #f1f1f1;
+            font-size: 40px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: color 0.3s ease;
+        }
+        .modal-close:hover {
+            color: #bbb;
+        }
+        #modal-caption {
+            text-align: center;
+            color: #ccc;
+            padding: 15px 0;
+            font-size: 1.2em;
+            display: none;
+        }
+        .side-ad {
+            position: fixed;
+            top: 50%;
+            transform: translateY(-50%);
+            max-width: 150px;
+            height: auto;
+            z-index: 10;
+        }
+
+        #ad-left {
+            left: 20px;
+        }
+
+        #ad-right {
+            right: 20px;
+        }
+
+        @media (max-width: 1280px) {
+            .side-ad {
+                display: none;
+            }
+        }
     </style>
 </head>
 <body>
+    <img src="{{ url_for('static', filename='left.png') }}" class="side-ad" id="ad-left" alt="左側の広告">
+    <img src="{{ url_for('static', filename='right.png') }}" class="side-ad" id="ad-right" alt="右側の広告">
     <div class="container">
         <h1>画像比較</h1>
 
@@ -183,15 +254,20 @@
         <div id="status-container" style="display: none;">
             <h2>比較元画像</h2>
             <div id="original-images" class="results"></div>
+            
+            <h2>比較結果</h2>
+            <div id="results" class="results"></div>
 
             <h2>処理状況</h2>
             <div id="log-container"></div>
-
-            <h2>比較結果</h2>
-            <div id="results" class="results"></div>
         </div>
     </div>
 
+    <div id="imageModal" class="modal">
+        <span class="modal-close">&times;</span>
+        <img class="modal-content" id="modalImage">
+        <div id="modal-caption"></div>
+    </div>
     <script>
         const form = document.getElementById('upload-form');
         const submitBtn = document.getElementById('submit-btn');
@@ -290,10 +366,13 @@
             title.textContent = titleText;
 
             const img = document.createElement('img');
-            img.src = URL.createObjectURL(file);
-            img.onload = () => {
-                URL.revokeObjectURL(img.src);
-            }
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                img.src = e.target.result;
+                img.addEventListener('click', () => openModal(img.src, title.textContent));
+            };
+            reader.readAsDataURL(file);
             
             card.appendChild(title);
             card.appendChild(img);
@@ -310,6 +389,8 @@
 
             const img = document.createElement('img');
             img.src = `${path}?t=${new Date().getTime()}`;
+            
+            img.addEventListener('click', () => openModal(img.src, title.textContent));
             
             card.appendChild(title);
             card.appendChild(img);
@@ -333,6 +414,95 @@
             submitBtn.innerHTML = isSuccess ? '別の比較を実行' : '再実行';
         }
 
+        const modal = document.getElementById('imageModal');
+        const modalImg = document.getElementById('modalImage');
+        const modalCaption = document.getElementById('modal-caption');
+        const modalCloseBtn = document.querySelector('.modal-close');
+
+        let scale = 1, panning = false, pointX = 0, pointY = 0, start = { x: 0, y: 0 };
+
+        function setTransform() {
+            modalImg.style.transform = `translate(${pointX}px, ${pointY}px) scale(${scale})`;
+        }
+
+        function openModal(src, caption) {
+            scale = 1;
+            pointX = 0;
+            pointY = 0;
+            modalImg.style.cursor = 'zoom-in';
+            setTransform();
+
+            modal.style.display = 'flex';
+            modalImg.src = src;
+            modalCaption.innerHTML = caption;
+        }
+
+        function closeModal() {
+            modal.style.display = 'none';
+        }
+        
+        modalImg.addEventListener('mousedown', (e) => {
+            if (scale <= 1) return;
+            e.preventDefault();
+            start = { x: e.clientX - pointX, y: e.clientY - pointY };
+            panning = true;
+            modalImg.style.cursor = 'grabbing';
+        });
+
+        modalImg.addEventListener('mouseup', () => {
+            panning = false;
+            if (scale > 1) {
+                modalImg.style.cursor = 'grab';
+            } else {
+                modalImg.style.cursor = 'zoom-in';
+            }
+        });
+
+        modalImg.addEventListener('mousemove', (e) => {
+            if (!panning) return;
+            e.preventDefault();
+            pointX = (e.clientX - start.x);
+            pointY = (e.clientY - start.y);
+            setTransform();
+        });
+
+        modalImg.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const rect = modalImg.getBoundingClientRect();
+            const xs = (e.clientX - rect.left) / scale;
+            const ys = (e.clientY - rect.top) / scale;
+            const delta = (e.wheelDelta ? e.wheelDelta : -e.deltaY);
+
+            if (delta > 0) {
+                scale *= 1.2;
+            } else {
+                scale /= 1.2;
+            }
+            
+            if (scale < 1) {
+                scale = 1;
+                pointX = 0;
+                pointY = 0;
+            } else {
+                pointX = (e.clientX - rect.left) - xs * scale;
+                pointY = (e.clientY - rect.top) - ys * scale;
+            }
+
+            if (scale > 1) {
+                modalImg.style.cursor = 'grab';
+            } else {
+                modalImg.style.cursor = 'zoom-in';
+            }
+            
+            setTransform();
+        });
+        
+        modalCloseBtn.addEventListener('click', closeModal);
+        modal.addEventListener('click', (event) => {
+            if (event.target === modal) {
+                closeModal();
+            }
+        });
     </script>
 </body>
 </html>

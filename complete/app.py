@@ -15,18 +15,13 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(os.path.join('static', 'results'), exist_ok=True)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-SCRIPT_OBJECTS_PATH = os.path.join(BASE_DIR, 'objects.py')
-SCRIPT_SHADOW_PATH = os.path.join(BASE_DIR, 'shadow.py')
-SCRIPT_XPM_PATH = os.path.join(BASE_DIR, 'xpm.py')
 
 @app.route('/')
 def index():
-    """Renders the main page."""
     return render_template('index.html')
 
 @app.route('/upload', methods=['POST'])
 def upload_files():
-    """Handles file uploads and returns a session ID to start processing."""
     if 'image1' not in request.files or 'image2' not in request.files:
         return jsonify({'error': '画像が2つ選択されていません。'}), 400
 
@@ -46,7 +41,6 @@ def upload_files():
 
 @app.route('/stream/<session_id>')
 def stream(session_id):
-    """Streams the processing results in real-time using SSE."""
     def generate():
         with app.app_context():
             session_path = os.path.join(app.config['UPLOAD_FOLDER'], session_id)
@@ -63,11 +57,20 @@ def stream(session_id):
 
             input_files_to_ignore = {img1_filename, img2_filename}
             
-            commands = [
-                ['python', SCRIPT_OBJECTS_PATH, img1_filename, img2_filename],
-                ['python', SCRIPT_SHADOW_PATH, img1_filename, img2_filename],
-                ['python', SCRIPT_XPM_PATH, img1_filename, img2_filename]
-            ]
+            try:
+                current_script_name = os.path.basename(__file__)
+                python_scripts = [
+                    f for f in os.listdir(BASE_DIR) 
+                    if f.endswith('.py') and f != current_script_name
+                ]
+                
+                commands = [
+                    ['python', os.path.join(BASE_DIR, script), img1_filename, img2_filename]
+                    for script in python_scripts
+                ]
+            except Exception as e:
+                yield f"event: error\ndata: {json.dumps({'details': f'スクリプトの検索中にエラーが発生しました: {e}'})}\n\n"
+                return
 
             sub_env = os.environ.copy()
             sub_env["PYTHONIOENCODING"] = "utf-8"
